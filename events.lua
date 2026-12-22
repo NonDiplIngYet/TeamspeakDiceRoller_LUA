@@ -29,7 +29,7 @@ local aktiv = false
 local response = ""
 local system = nil
 local memory = nil
-local OWNER_UNIQUE_ID = nil
+local OWNER_UNIQUE_IDS = {}
 
 local version = "1.1.0"
 
@@ -132,30 +132,68 @@ end
 
 function detectOwner(serverConnectionHandlerID)
     print("[TSDiceRoller] detectOwner() called with serverConnectionHandlerID=" .. tostring(serverConnectionHandlerID))
-    if OWNER_UNIQUE_ID ~= nil then
-        print("[TSDiceRoller] detectOwner: cached OWNER_UNIQUE_ID returned: " .. tostring(OWNER_UNIQUE_ID))
-        return OWNER_UNIQUE_ID
+    if OWNER_UNIQUE_IDS[serverConnectionHandlerID] ~= nil then
+        print("[TSDiceRoller] detectOwner: cached owner UID returned")
+        return OWNER_UNIQUE_IDS[serverConnectionHandlerID]
     end
     print("[TSDiceRoller] detectOwner: fetching client ID")
     local myClientID = ts3.getClientID(serverConnectionHandlerID)
     print("[TSDiceRoller] detectOwner: myClientID=" .. tostring(myClientID))
     local uid = ts3.getClientVariableAsString(serverConnectionHandlerID, myClientID, ts3defs.ClientProperties.CLIENT_UNIQUE_IDENTIFIER)
     print("[TSDiceRoller] detectOwner: determined owner UID=" .. tostring(uid))
+    OWNER_UNIQUE_IDS[serverConnectionHandlerID] = uid
     return uid
 end
 
-local function sendResponse(serverConnectionHandlerID, resp)
-    print("[TSDiceRoller] sendResponse() called with serverConnectionHandlerID=" .. tostring(serverConnectionHandlerID) .. ", resp length=" .. tostring(#(resp or "")))
+local function buildMessageContext(serverConnectionHandlerID, targetMode, toID, fromID, fromName, fromUniqueIdentifier)
+    local myClientID = ts3.getClientID(serverConnectionHandlerID)
+    local senderUID = fromUniqueIdentifier
+    if tonumber(fromID) ~= nil and tonumber(fromID) == tonumber(myClientID) then
+        senderUID = detectOwner(serverConnectionHandlerID)
+    end
+
+    local recipientID = nil
+    if tonumber(targetMode) == 1 then
+        if tonumber(fromID) ~= nil and tonumber(fromID) == tonumber(myClientID) then
+            recipientID = tonumber(toID)
+        else
+            recipientID = tonumber(fromID)
+        end
+    end
+
+    return {
+        serverConnectionHandlerID = serverConnectionHandlerID,
+        targetMode = tonumber(targetMode),
+        toID = tonumber(toID),
+        fromID = tonumber(fromID),
+        recipientID = recipientID,
+        fromName = fromName,
+        senderUID = senderUID,
+        isOwner = senderUID ~= nil and senderUID == detectOwner(serverConnectionHandlerID)
+    }
+end
+
+local function sendResponse(context, resp)
+    print("[TSDiceRoller] sendResponse() called with targetMode=" .. tostring(context.targetMode) .. ", resp length=" .. tostring(#(resp or "")))
     if resp and resp ~= "" then
-        print("[TSDiceRoller] sendResponse: sending message to channel")
-        ts3.requestSendChannelTextMsg(serverConnectionHandlerID, resp, 0)
+        if context.targetMode == 1 then
+            if context.recipientID ~= nil then
+                print("[TSDiceRoller] sendResponse: sending private message")
+                ts3.requestSendPrivateTextMsg(context.serverConnectionHandlerID, resp, context.recipientID)
+            else
+                print("[TSDiceRoller] sendResponse: private recipient unavailable; no public fallback")
+            end
+        elseif context.targetMode == 2 then
+            print("[TSDiceRoller] sendResponse: sending message to channel")
+            ts3.requestSendChannelTextMsg(context.serverConnectionHandlerID, resp, 0)
+        end
     else
         print("[TSDiceRoller] sendResponse: response empty or nil, skipping send")
     end
 end
 
-local function handleSimpleRolls(serverConnectionHandlerID, message, fromName)
-    print("[TSDiceRoller] handleSimpleRolls() called, message=" .. tostring(message) .. ", fromName=" .. tostring(fromName))
+local function handleSimpleRolls(context, message)
+    print("[TSDiceRoller] handleSimpleRolls() called, fromName=" .. tostring(context.fromName))
     -- Normalize message for comparison (trim whitespace)
     local normalizedMsg = input.normalize(message, false)
     print("[TSDiceRoller] handleSimpleRolls: normalized message=" .. tostring(normalizedMsg))
@@ -163,24 +201,24 @@ local function handleSimpleRolls(serverConnectionHandlerID, message, fromName)
     -- Handle simple single-character rolls (with robust whitespace handling)
     if normalizedMsg == "!" then
         print("[TSDiceRoller] handleSimpleRolls: matched single '!' (1W20 roll)")
-        local resp = "\n[b]" .. fromName .. "[/b] würfelt 1W20 - [b]" .. dice.d20()[1] .. "[/b]"
-        sendResponse(serverConnectionHandlerID, response .. resp)
+        local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W20 - [b]" .. dice.d20()[1] .. "[/b]"
+        sendResponse(context, response .. resp)
         return true
     elseif normalizedMsg == "?" then
         print("[TSDiceRoller] handleSimpleRolls: matched single '?' (1W6 roll)")
-        local resp = "\n[b]" .. fromName .. "[/b] würfelt 1W6 - [b]" .. dice.d6()[1] .. "[/b]"
-        sendResponse(serverConnectionHandlerID, response .. resp)
+        local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W6 - [b]" .. dice.d6()[1] .. "[/b]"
+        sendResponse(context, response .. resp)
         return true
     elseif normalizedMsg == "!!" then
         print("[TSDiceRoller] handleSimpleRolls: matched '!!' (1W100 roll)")
-        local resp = "\n[b]" .. fromName .. "[/b] würfelt 1W100 - [b]" .. dice.d100()[1] .. "[/b]"
-        sendResponse(serverConnectionHandlerID, response .. resp)
+        local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W100 - [b]" .. dice.d100()[1] .. "[/b]"
+        sendResponse(context, response .. resp)
         return true
     elseif normalizedMsg == "??" then
         print("[TSDiceRoller] handleSimpleRolls: matched '??' (2W6 roll)")
         local rolls = dice.rollDice(2,6)
-        local resp = "\n[b]" .. fromName .. "[/b] würfelt 1W66 (2W6) - [b]" .. rolls[1] .. rolls[2] .. "[/b]"
-        sendResponse(serverConnectionHandlerID, response .. resp)
+        local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W66 (2W6) - [b]" .. rolls[1] .. rolls[2] .. "[/b]"
+        sendResponse(context, response .. resp)
         return true
     end
     print("[TSDiceRoller] handleSimpleRolls: no simple roll pattern matched")
@@ -189,7 +227,10 @@ end
 
 local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, fromID, fromName, fromUniqueIdentifier, message, ffIgnored)
     print("[TSDiceRoller] onTextMessageEvent() called")
-    print("[TSDiceRoller] onTextMessageEvent params - targetMode=" .. tostring(targetMode) .. ", fromName=" .. tostring(fromName) .. ", message=" .. tostring(message))
+    print("[TSDiceRoller] onTextMessageEvent params - targetMode=" .. tostring(targetMode) .. ", fromName=" .. tostring(fromName) .. ", messageLength=" .. tostring(#(message or "")))
+    if tonumber(targetMode) ~= 1 and tonumber(targetMode) ~= 2 then
+        return
+    end
     
     -- Validate and normalize input
     local isValid, errMsg = input.validateInput(message)
@@ -203,13 +244,10 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
     message = input.stripTrailingComment(message)
     print("[TSDiceRoller] onTextMessageEvent: message after stripping comment: " .. tostring(message))
     
-    if targetMode ~= 2 then 
-        print("[TSDiceRoller] onTextMessageEvent: returning - targetMode not 2 (targetMode=" .. tostring(targetMode) .. ")")
-        return 
-    end
+    local context = buildMessageContext(serverConnectionHandlerID, targetMode, toID, fromID, fromName, fromUniqueIdentifier)
     local owner = detectOwner(serverConnectionHandlerID)
-    print("[TSDiceRoller] onTextMessageEvent: owner detected as " .. tostring(owner) .. ", fromUniqueIdentifier=" .. tostring(fromUniqueIdentifier))
-    response = colors.getUserColor(fromUniqueIdentifier, fromName)
+    print("[TSDiceRoller] onTextMessageEvent: owner UID detected for this connection")
+    response = colors.getUserColor(context.senderUID, context.fromName)
     
     -- Normalize message for case-insensitive processing
     local normalizedMsg = input.normalize(message, true)
@@ -217,14 +255,14 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
 
     if input.commandMatchesAny(message, {"!help", "!hilfe"}) then
         print("[TSDiceRoller] onTextMessageEvent: help command detected (top-level)")
-        sendResponse(serverConnectionHandlerID, response .. buildHelpMessage())
+        sendResponse(context, response .. buildHelpMessage())
         return
     end
 
     -- Simple generic rolls & help when active
     if aktiv then
         print("[TSDiceRoller] onTextMessageEvent: tool is ACTIVE")
-        if handleSimpleRolls(serverConnectionHandlerID, message, fromName) then 
+        if handleSimpleRolls(context, message) then 
             print("[TSDiceRoller] onTextMessageEvent: simple roll handled, returning")
             return 
         end
@@ -235,15 +273,15 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
             if cnt and size then
                 local MAX_COUNT, MAX_SIZE = 50, 100000
                 if cnt < 1 or size < 2 then
-                    sendResponse(serverConnectionHandlerID, response .. "Ungültiges Wurf-Format. Verwende (AnzahlwGröße[+/-Mod]), z.B. (3w6+2)")
+                    sendResponse(context, response .. "Ungültiges Wurf-Format. Verwende (AnzahlwGröße[+/-Mod]), z.B. (3w6+2)")
                     return
                 end
                 if cnt > MAX_COUNT then
-                    sendResponse(serverConnectionHandlerID, response .. "Zu viele Würfel angefordert (max " .. MAX_COUNT .. ")")
+                    sendResponse(context, response .. "Zu viele Würfel angefordert (max " .. MAX_COUNT .. ")")
                     return
                 end
                 if size > MAX_SIZE then
-                    sendResponse(serverConnectionHandlerID, response .. "Unzulässige Würfelgröße (max " .. MAX_SIZE .. ")")
+                    sendResponse(context, response .. "Unzulässige Würfelgröße (max " .. MAX_SIZE .. ")")
                     return
                 end
 
@@ -265,7 +303,7 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
                     resp = resp .. " " .. (mod > 0 and "+" or "") .. mod .. " = " .. finalSum
                 end
                 resp = resp .. ")"
-                sendResponse(serverConnectionHandlerID, response .. resp)
+                sendResponse(context, response .. resp)
                 return
             end
         end
@@ -284,7 +322,7 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
 			elseif tz <=20 then response = response .. "Kopf" 
 			end
 		    response = response .. "[/b]"
-		    sendResponse(serverConnectionHandlerID, response)
+		    sendResponse(context, response)
             return
         end
 
@@ -307,7 +345,7 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
             -- Dispatch to modular handlers (including DSA)
             local handler = systems[system] or systems.generic
             local resp, send = handler.process(message, fromName, dice)
-            if send then sendResponse(serverConnectionHandlerID, response .. resp) end
+            if send then sendResponse(context, response .. resp) end
             if memory ~= nil then system = memory memory = nil end
             return
         end  -- End of: if secondCharNum then
@@ -321,7 +359,7 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
             local colorName = colorMatches[1]
             print("[TSDiceRoller] onTextMessageEvent: color command matched, colorName=" .. tostring(colorName))
             response = response .. colors.setUserColor(fromUniqueIdentifier, colorName)
-            sendResponse(serverConnectionHandlerID, response)
+            sendResponse(context, response)
             return
         else
             print("[TSDiceRoller] onTextMessageEvent: no color command pattern matched")
@@ -329,14 +367,14 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
     end  -- End of: if aktiv then
 
     -- Admin commands (owner-only)
-    if fromUniqueIdentifier == owner then
+    if context.isOwner then
         print("[TSDiceRoller] onTextMessageEvent: admin/owner command processing")
         print("[TSDiceRoller] onTextMessageEvent: aktiv status=" .. tostring(aktiv))
         if (not aktiv and input.commandMatchesAny(message, {"!on", "!dice"})) then
             print("[TSDiceRoller] onTextMessageEvent: activating tool")
             aktiv = true
             local resp = "[b]Tool Aktiv[/b] (" .. version .. ")\n !help -> Zeigt Commands an"
-            sendResponse(serverConnectionHandlerID, resp)
+            sendResponse(context, resp)
             return
         elseif aktiv then
             print("[TSDiceRoller] onTextMessageEvent: tool active, checking system commands")
@@ -344,50 +382,50 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
             if input.commandMatchesAny(message, {"!dsa", "!dsa4"}) then 
                 print("[TSDiceRoller] onTextMessageEvent: setting system to DSA4")
                 system = "dsa4" 
-                sendResponse(serverConnectionHandlerID, response .. "\n[b]System DSA 4.1[/b]") 
+                sendResponse(context, response .. "\n[b]System DSA 4.1[/b]") 
                 return 
             end
             if input.commandMatchesAny(message, {"!sr", "!sr5"}) then 
                 print("[TSDiceRoller] onTextMessageEvent: setting system to SR5")
                 system = "sr5" 
-                sendResponse(serverConnectionHandlerID, response .. "\n[b]System Shadowrun 5[/b]") 
+                sendResponse(context, response .. "\n[b]System Shadowrun 5[/b]") 
                 return 
             end
             if input.commandMatchesAny(message, {"!coc", "!call"}) then 
                 print("[TSDiceRoller] onTextMessageEvent: setting system to COC")
                 system = "coc" 
-                sendResponse(serverConnectionHandlerID, response .. "\n[b]System Call of Cthulhu[/b]") 
+                sendResponse(context, response .. "\n[b]System Call of Cthulhu[/b]") 
                 return 
             end
             if input.commandMatchesAny(message, {"!kat", "!deg"}) then 
                 print("[TSDiceRoller] onTextMessageEvent: setting system to KAT")
                 system = "kat" 
-                sendResponse(serverConnectionHandlerID, response .. "\n[b]System KatharSys aka Degenesis[/b]") 
+                sendResponse(context, response .. "\n[b]System KatharSys aka Degenesis[/b]") 
                 return 
             end
             if input.commandMatchesAny(message, {"!bitd", "!blades"}) then 
                 print("[TSDiceRoller] onTextMessageEvent: setting system to BITD")
                 system = "bitd" 
-                sendResponse(serverConnectionHandlerID, response .. "\n[b]System Blades In The Dark[/b]") 
+                sendResponse(context, response .. "\n[b]System Blades In The Dark[/b]") 
                 return 
             end
             if input.commandMatchesAny(message, {"!pbta", "!apoc"}) then 
                 print("[TSDiceRoller] onTextMessageEvent: setting system to PBTA")
                 system = "pbta" 
-                sendResponse(serverConnectionHandlerID, response .. "\n[b]System Powered By The Apocalypse[/b]") 
+                sendResponse(context, response .. "\n[b]System Powered By The Apocalypse[/b]") 
                 return 
             end
             if input.commandMatchesAny(message, {"!generic"}) then 
                 print("[TSDiceRoller] onTextMessageEvent: setting system to Generic")
                 system = nil
-                sendResponse(serverConnectionHandlerID, response .. "\n[b]System Generic[/b]") 
+                sendResponse(context, response .. "\n[b]System Generic[/b]") 
                 return 
             end
             if input.commandMatches(message, "!off") then 
                 print("[TSDiceRoller] onTextMessageEvent: deactivating tool")
                 aktiv = false 
                 system = nil 
-                sendResponse(serverConnectionHandlerID, "[b]Tool Aus[/b]") 
+                sendResponse(context, "[b]Tool Aus[/b]") 
                 return 
             end
             if input.commandMatches(message, "!statcheck") and aktiv then
@@ -406,7 +444,7 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
                 msg = msg .. "\n100000 D12 gewürfelt Durchschnitt: " .. res12
                 msg = msg .. "\n100000 D20 gewürfelt Durchschnitt: " .. res20
                 msg = msg .. "\n100000 D100 gewürfelt Durchschnitt: " .. res100
-                sendResponse(serverConnectionHandlerID, msg)
+                sendResponse(context, msg)
                 return
             end
         end

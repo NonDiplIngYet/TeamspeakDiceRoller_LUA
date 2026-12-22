@@ -38,7 +38,7 @@ end
 -- @return: boolean indicating if input is valid
 -- @return: error message if invalid
 local function validateInput(str)
-    print("[TSDiceRoller] validateInput() called with input: " .. tostring(str))
+    print("[TSDiceRoller] validateInput() called")
     if not str then
         print("[TSDiceRoller] validateInput ERROR: Input is nil")
         return false, "Input is nil"
@@ -98,7 +98,7 @@ local function parseCommand(message)
         return {}, false
     end
     local message = message:match("^[^#]*")
-    print("[TSDiceRoller] parseCommand() called with message: " .. tostring(message))
+    print("[TSDiceRoller] parseCommand() called")
     local values = {}
     local allValid = true
     
@@ -308,7 +308,7 @@ local function stripTrailingComment(str)
     -- Replace trailing " # <some text>" with empty
     local result = str:gsub("(%s*#.-)$", "")
     result = trim(result)
-    print("[TSDiceRoller] stripTrailingComment: '" .. tostring(str) .. "' -> '" .. tostring(result) .. "'")
+    print("[TSDiceRoller] stripTrailingComment: comment stripping completed")
     return result
 end
 

@@ -1,4 +1,15 @@
 # Changelog - TeamspeakDiceRoller
+## Rewrite / Private Chat Update - 2026-12-22
+### Added
+- Private one-to-one TeamSpeak chat support for dice commands and responses.
+- Context-aware private/channel response routing with no public fallback for private delivery failures.
+- Explicit per-server owner UID tracking.
+### Changed
+- Preserved existing command syntax and shared activation/system/color state.
+- Centralized all TeamSpeak text responses through a message-context router.
+### Documented
+- Incoming and owner-generated private chat behavior and legacy Lua addon limitations.
+
 ## Hotfix 1.1.1 - 2026-03-26
 Fixed the comment only working in DSA rolls
 Fixed a bug which did not allow parenthesis rolls to have add/subtracts
