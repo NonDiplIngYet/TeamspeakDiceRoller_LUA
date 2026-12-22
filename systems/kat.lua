@@ -48,7 +48,7 @@ local function process(message, fromName, dice)
         print("[TSDiceRoller] KAT system: normal completion (successes=" .. tostring(successes) .. ", triggers=" .. tostring(triggers) .. ")")
         response = response .. "\nErfolge: [b]" .. successes .. "[/b] \nTrigger: [b]" .. triggers .. "[/b]"
     end
-    return response, true
+    return response, true, {{success = not botched and successes > 0 and true or (botched and false or nil), criticalFailure = botched}}
 end
 
 local KATSystem = {

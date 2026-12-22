@@ -13,6 +13,8 @@ print("[TSDiceRoller] Events module: attempting to require roller/input")
 local input = require("roller/input")  -- Input sanitization and validation module
 print("[TSDiceRoller] Events module: input module required successfully")
 
+local statistics = require("roller/statistics")
+
 print("[TSDiceRoller] Events module: attempting to require system modules")
 local systems = {
     dsa4 = require("roller/systems/dsa"),
@@ -41,6 +43,8 @@ local commandsList = {
             { cmd = "!help, !hilfe", desc = "Zeigt Hilfe an" },
             { cmd = "!farbe <farbe>", desc = "Setzt die Farbe für den Benutzer" },
             { cmd = "!farbe,<hexcode>", desc = "Setzt die Farbe für den Benutzer" },
+            { cmd = "!stats me", desc = "Zeigt persönliche Würfelstatistik" },
+            { cmd = "!stats session", desc = "Zeigt Session-Würfelstatistik" },
             { cmd = "!<dice>", desc = "1d<dice>" },
             { cmd = "!<count>,<dice>,<optional>", desc = "<count>d<dice>+<optional>" },
             { cmd = "?<count>,<dice>,<schwelle>", desc = "<count>d<dice> Erfolge über <schwelle>" },
@@ -161,6 +165,18 @@ local function buildMessageContext(serverConnectionHandlerID, targetMode, toID, 
         end
     end
 
+    local scopeIdentity
+    if tonumber(targetMode) == 1 then
+        local firstID = tonumber(myClientID) or 0
+        local secondID = recipientID or (tonumber(fromID) or 0)
+        if firstID > secondID then
+            firstID, secondID = secondID, firstID
+        end
+        scopeIdentity = tostring(serverConnectionHandlerID) .. "|private|" .. firstID .. "|" .. secondID
+    elseif tonumber(targetMode) == 2 then
+        scopeIdentity = tostring(serverConnectionHandlerID) .. "|channel|" .. tostring(tonumber(toID) or 0)
+    end
+
     return {
         serverConnectionHandlerID = serverConnectionHandlerID,
         targetMode = tonumber(targetMode),
@@ -169,8 +185,35 @@ local function buildMessageContext(serverConnectionHandlerID, targetMode, toID, 
         recipientID = recipientID,
         fromName = fromName,
         senderUID = senderUID,
-        isOwner = senderUID ~= nil and senderUID == detectOwner(serverConnectionHandlerID)
+        isOwner = senderUID ~= nil and senderUID == detectOwner(serverConnectionHandlerID),
+        scopeIdentity = scopeIdentity,
+        chatType = tonumber(targetMode) == 1 and "private" or (tonumber(targetMode) == 2 and "channel" or "server")
     }
+end
+
+local function beginStatsCommand(context, system)
+    local record = {
+        userUID = context.senderUID,
+        userName = context.fromName,
+        context = {
+            serverIdentity = tostring(context.serverConnectionHandlerID),
+            chatType = context.chatType,
+            scopeIdentity = context.scopeIdentity,
+        },
+        system = system or "generic",
+        dice = {},
+    }
+    dice.setObserver(function(sides, value)
+        record.dice[#record.dice + 1] = { sides = sides, value = value }
+    end)
+    return record
+end
+
+local function finishStatsCommand(record, outcomes)
+    dice.setObserver(nil)
+    if not record or #record.dice == 0 then return end
+    if outcomes then record.outcomes = outcomes elseif record.outcome then record.outcomes = { record.outcome } end
+    statistics.commit(record)
 end
 
 local function sendResponse(context, resp)
@@ -183,6 +226,7 @@ local function sendResponse(context, resp)
             else
                 print("[TSDiceRoller] sendResponse: private recipient unavailable; no public fallback")
             end
+
         elseif context.targetMode == 2 then
             print("[TSDiceRoller] sendResponse: sending message to channel")
             ts3.requestSendChannelTextMsg(context.serverConnectionHandlerID, resp, 0)
@@ -192,7 +236,7 @@ local function sendResponse(context, resp)
     end
 end
 
-local function handleSimpleRolls(context, message)
+local function handleSimpleRolls(context, message, activeSystem)
     print("[TSDiceRoller] handleSimpleRolls() called, fromName=" .. tostring(context.fromName))
     -- Normalize message for comparison (trim whitespace)
     local normalizedMsg = input.normalize(message, false)
@@ -201,23 +245,31 @@ local function handleSimpleRolls(context, message)
     -- Handle simple single-character rolls (with robust whitespace handling)
     if normalizedMsg == "!" then
         print("[TSDiceRoller] handleSimpleRolls: matched single '!' (1W20 roll)")
+        local record = beginStatsCommand(context, activeSystem)
         local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W20 - [b]" .. dice.d20()[1] .. "[/b]"
+        finishStatsCommand(record)
         sendResponse(context, response .. resp)
         return true
     elseif normalizedMsg == "?" then
         print("[TSDiceRoller] handleSimpleRolls: matched single '?' (1W6 roll)")
+        local record = beginStatsCommand(context, activeSystem)
         local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W6 - [b]" .. dice.d6()[1] .. "[/b]"
+        finishStatsCommand(record)
         sendResponse(context, response .. resp)
         return true
     elseif normalizedMsg == "!!" then
         print("[TSDiceRoller] handleSimpleRolls: matched '!!' (1W100 roll)")
+        local record = beginStatsCommand(context, activeSystem)
         local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W100 - [b]" .. dice.d100()[1] .. "[/b]"
+        finishStatsCommand(record)
         sendResponse(context, response .. resp)
         return true
     elseif normalizedMsg == "??" then
         print("[TSDiceRoller] handleSimpleRolls: matched '??' (2W6 roll)")
+        local record = beginStatsCommand(context, activeSystem)
         local rolls = dice.rollDice(2,6)
         local resp = "\n[b]" .. context.fromName .. "[/b] würfelt 1W66 (2W6) - [b]" .. rolls[1] .. rolls[2] .. "[/b]"
+        finishStatsCommand(record)
         sendResponse(context, response .. resp)
         return true
     end
@@ -262,7 +314,15 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
     -- Simple generic rolls & help when active
     if aktiv then
         print("[TSDiceRoller] onTextMessageEvent: tool is ACTIVE")
-        if handleSimpleRolls(context, message) then 
+        if input.commandMatches(message, "!stats me") then
+            sendResponse(context, response .. statistics.formatMe(context.scopeIdentity, context.senderUID, context.fromName))
+            return
+        end
+        if input.commandMatches(message, "!stats session") then
+            sendResponse(context, response .. statistics.formatSession(context.scopeIdentity))
+            return
+        end
+        if handleSimpleRolls(context, message, system or "generic") then 
             print("[TSDiceRoller] onTextMessageEvent: simple roll handled, returning")
             return 
         end
@@ -285,6 +345,7 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
                     return
                 end
 
+                local record = beginStatsCommand(context, "generic")
                 local rolls = dice.rollDice(cnt, size)
                 local parts = {}
                 local sum = 0
@@ -303,6 +364,7 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
                     resp = resp .. " " .. (mod > 0 and "+" or "") .. mod .. " = " .. finalSum
                 end
                 resp = resp .. ")"
+                finishStatsCommand(record)
                 sendResponse(context, response .. resp)
                 return
             end
@@ -310,7 +372,9 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
 
         if input.commandMatchesAny(message, {"!treffer", "!treff"}) then
 			print("Treff")
+            local record = beginStatsCommand(context, "dsa4")
 			local tz = dice.d20()[1]
+            finishStatsCommand(record)
 			print("Treffer" .. tz)
 			response = response .. "DSA Trefferzonenwürfel: " .. tz .. "\n Treffer gegen: [b]"
 			if tz == 1 or tz == 3 or tz == 5 then response = response .. "Linkes Bein"
@@ -344,7 +408,9 @@ local function onTextMessageEvent(serverConnectionHandlerID, targetMode, toID, f
             
             -- Dispatch to modular handlers (including DSA)
             local handler = systems[system] or systems.generic
-            local resp, send = handler.process(message, fromName, dice)
+            local record = beginStatsCommand(context, system or "generic")
+            local resp, send, outcomes = handler.process(message, fromName, dice)
+            finishStatsCommand(record, outcomes)
             if send then sendResponse(context, response .. resp) end
             if memory ~= nil then system = memory memory = nil end
             return

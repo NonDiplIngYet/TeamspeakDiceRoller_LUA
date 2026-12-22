@@ -58,6 +58,31 @@ Das Tool bietet dedizierte Regelimplementierungen für:
 
 ## Verwendung
 
+### Kanal- und Privatchats
+
+Das Addon unterstützt dieselben Befehle in Kanal-Chats und privaten Eins-zu-eins-Chats.
+Private Antworten werden ausschließlich an den entsprechenden Gesprächspartner gesendet.
+Schlägt die private Zustellung fehl, erfolgt kein Rückfall in Kanal- oder Servernachrichten.
+
+- Ein entfernter Benutzer kann dem Addon einen privaten Befehl senden und erhält das Ergebnis privat.
+- Der Besitzer kann einen privaten Befehl in einem bestehenden Privatchat senden; das Ergebnis wird
+  ausschließlich an den gewählten Gesprächspartner gesendet.
+- Aktivierung, Deaktivierung, Systemwahl und Diagnosen bleiben Besitzerbefehle.
+- Kanal- und Privatchats teilen denselben Aktivierungsstatus, das RPG-System und die Farbeneinstellungen.
+
+### Laufzeitstatistik
+
+- `!stats me` zeigt die persönliche Würfelstatistik des Anfragenden im aktuellen Kanal oder Privatchat.
+- `!stats session` zeigt die zusammengefasste Statistik für den aktuellen Kanal oder Privatchat.
+- Statistiken erfassen Würfe, einzelne Würfel, vorhandene Ergebnisarten, Würfelgrößen,
+  Spielsysteme und Laufzeit automatisch im Arbeitsspeicher.
+- Rein numerische generische Würfe werden nicht als Erfolg oder Fehlschlag gewertet, sofern der
+  Befehl keine Erfolgsschwelle vorgibt.
+- Teilerfolge werden getrennt ausgewiesen. Die Erfolgsquote enthält nur volle Erfolge und
+  Fehlschläge, keine Teilerfolge.
+- Kanal-, Privatchat- und Serverbereiche bleiben voneinander getrennt.
+- Beim Neuladen des Addons oder beim Beenden von TeamSpeak werden alle Statistiken verworfen.
+
 ### Schnellreferenz: Alle Befehle
 
 **Hinweis:** Befehle mit **[Nur Besitzer]** können nur vom Werkzeug-Besitzer (dem Client, der das Plugin aktiviert hat) ausgeführt werden. Alle anderen Befehle funktionieren, wenn das Tool aktiviert ist.

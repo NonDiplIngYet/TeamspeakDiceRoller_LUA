@@ -26,12 +26,15 @@ local function process(message, fromName, dice)
     if result >= 10 then
         print("[TSDiceRoller] PBTA system: FULL SUCCESS (result=" .. tostring(result) .. ")")
         response = response .. "[b]Voller Erfolg![/b]"
+        return response, true, {{success = true}}
     elseif result >= 7 then
         print("[TSDiceRoller] PBTA system: PARTIAL SUCCESS (result=" .. tostring(result) .. ")")
         response = response .. "[b]Teilerfolg![/b]"
+        return response, true, {{partialSuccess = true}}
     else
         print("[TSDiceRoller] PBTA system: FAILURE (result=" .. tostring(result) .. ")")
         response = response .. "[b]Fehlschlag![/b]"
+        return response, true, {{success = false}}
     end
     return response, true
 end

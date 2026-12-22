@@ -70,6 +70,7 @@ local function process(message, fromName, dice)
                 if i < number then response = response .. ", " end
             end
             response = response .. "\n Erfolge: [b]" .. successes .. "[/b]\n Einsen: [b]" .. ones .. "[/b]"
+            return response, true, {{success = successes > 0}}
         elseif threshold == 1 then
             response = response .. "\n[b]" .. fromName .. "[/b] macht [b]" .. number .. "[/b] Autoerfolge, das braucht man nicht würfeln!\n"
         else

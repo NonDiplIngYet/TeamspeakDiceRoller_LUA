@@ -1,4 +1,13 @@
 # Changelog - TeamspeakDiceRoller
+## Runtime Statistics - 2026-12-22
+### Added
+- `!stats me` for personal runtime dice statistics.
+- `!stats session` for channel or private-conversation aggregated statistics.
+- Runtime-only statistics collection, chat isolation, dice-size averages, outcomes, and per-system counts.
+### Changed
+- Dice generation now supports a read-only observer without additional RNG calls.
+- Existing RPG modules expose structured outcomes while preserving original response formatting.
+
 ## Rewrite / Private Chat Update - 2026-12-22
 ### Added
 - Private one-to-one TeamSpeak chat support for dice commands and responses.

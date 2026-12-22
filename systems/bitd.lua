@@ -47,15 +47,19 @@ local function process(message, fromName, dice)
     if sixes >= 2 and notzero then
         print("[TSDiceRoller] BITD system: CRITICAL SUCCESS (sixes=" .. tostring(sixes) .. ")")
         response = response .. "[b]Kritischer Erfolg![/b] (" .. sixes .. ")"
+        return response, true, {{success = true, criticalSuccess = true}}
     elseif result == 6 then
         print("[TSDiceRoller] BITD system: FULL SUCCESS")
         response = response .. "[b]Voller Erfolg![/b]"
+        return response, true, {{success = true}}
     elseif result >= 4 then
         print("[TSDiceRoller] BITD system: PARTIAL SUCCESS")
         response = response .. "[b]Teilerfolg![/b]"
+        return response, true, {{partialSuccess = true}}
     else
         print("[TSDiceRoller] BITD system: FAILURE")
         response = response .. "[b]Fehlschlag![/b]"
+        return response, true, {{success = false}}
     end
     return response, true
 end

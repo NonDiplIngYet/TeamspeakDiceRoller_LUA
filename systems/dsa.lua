@@ -101,6 +101,7 @@ local function process(message, fromName, dice)
     local patz = 0
     local change = 0
     local response = ""
+    local outcome = nil
     if firstChar == "!" then
         local att1 = values[1]
         local att2 = values[2]
@@ -181,20 +182,38 @@ local function process(message, fromName, dice)
                 if roll1 == 20 then
                     if (roll2 + change) > att1 then response = response .. "PATZER. [b]\nNotwendige Erleichterung:  [/b]" .. erlei
                     else response = response .. "Misslungen. [b]\nNotwendige Erleichterung:  [/b]" .. erlei end
+                    outcome = { success = false, criticalFailure = (roll2 + change) > att1 }
                 else response = response .. "Misslungen. [b]\nNotwendige Erleichterung:  [/b]" .. erlei end
+                if roll1 ~= 20 then outcome = { success = false } end
             else
                 local erschw = att1 - (roll1 + change)
                 if roll1 == 1 then
                     if (roll2 + change) < att1 then response = response .. "KRITISCHER ERFOLG. [b]\nMaximale Erschwernis:  [/b]" .. erschw
                     else response = response .. "Bestanden. [b]\nMaximale Erschwernis:  [/b]" .. erschw end
+                    outcome = { success = true, criticalSuccess = (roll2 + change) < att1 }
                 else response = response .. "Bestanden. [b]\nMaximale Erschwernis:  [/b]" .. erschw end
+                if roll1 ~= 1 then outcome = { success = true } end
             end
         else
             -- Full skill check logic
             restSkill = applyAttributes(restSkill, {roll1, roll2, roll3}, atts)
             response = appendResult(response, restSkill, skill, krit, patz)
         end
-        
+
+        if not simple then
+            if patz > 1 then
+                outcome = { success = false, criticalFailure = true }
+            elseif krit > 1 then
+                outcome = { success = true, criticalSuccess = true }
+            elseif restSkill >= 0 then
+                outcome = { success = true }
+            else
+                outcome = { success = false }
+            end
+        end
+        if outcome then
+            return response, true, { outcome }
+        end
         return response, true
     end
     

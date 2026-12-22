@@ -58,6 +58,33 @@ The tool supports dedicated rule implementations for:
 
 ## Usage
 
+### Channel and private chat
+
+The addon accepts the same commands in TeamSpeak channel chat and private one-to-one chat.
+Private responses are sent only to the corresponding private-chat participant. A private
+delivery failure does not fall back to channel or server chat.
+
+- A remote user can send a command to the client running the addon and receive a private result.
+- The addon owner can send a command in an existing private conversation and receive the result
+  privately from the owner to the selected counterpart.
+- Activation, deactivation, system selection, and diagnostics keep the existing owner restrictions.
+- Channel and private chats share one activation state, selected RPG system, and color settings.
+
+### Runtime statistics
+
+- `!stats me` shows the requesting player's statistics in the current channel or private conversation.
+- `!stats session` shows the aggregated statistics for the current channel or private conversation.
+- Statistics are collected automatically and include completed roll commands, individual dice,
+  applicable check outcomes, dice-size averages, RPG systems, and session duration.
+- Generic numerical rolls are not classified as success or failure unless the command explicitly
+  defines a success condition.
+- Partial successes are reported separately. The success rate is calculated only from successes
+  and failures, excluding partial successes.
+- Channel, private conversation, and server scopes remain isolated.
+- Statistics use TeamSpeak unique identifiers for player attribution and memory only.
+- Statistics are reset when the addon reloads or TeamSpeak terminates. They remain available across
+  `!off`, `!on`, system changes, nickname changes, and channel changes within the stable runtime.
+
 ### Quick Reference: All Commands
 
 **Note:** Commands requiring **[Owner Only]** can only be executed by the tool owner (the client who activated the plugin). All other commands work when the tool is enabled.

@@ -53,26 +53,33 @@ local function process(message, fromName, dice)
         else
             response = response .. "\n[b]" .. result .. "[/b]\n"
         end
+        local outcome
         if result == 1 then
+            outcome = { success = true, criticalSuccess = true }
             print("[TSDiceRoller] CoC system: result=1 (CRITICAL SUCCESS)")
             response = response .. "[b]Kritischer Erfolg![/b]\n"
         elseif result == 100 or (result >= 96 and skill <50) then
+            outcome = { success = false, criticalFailure = true }
             print("[TSDiceRoller] CoC system: result=" .. tostring(result) .. " (BOTCH)")
             response = response .. "[b]Patzer![/b]\n"
         elseif result <= (skill/5) then
+            outcome = { success = true }
             print("[TSDiceRoller] CoC system: result=" .. tostring(result) .. " (EXTREME SUCCESS)")
             response = response .. "[b]Extremer Erfolg![/b]\n"
         elseif result <= (skill/2) then
+            outcome = { success = true }
             print("[TSDiceRoller] CoC system: result=" .. tostring(result) .. " (HARD SUCCESS)")
             response = response .. "[b]Schwieriger Erfolg![/b]\n"
         elseif result <= skill then
+            outcome = { success = true }
             print("[TSDiceRoller] CoC system: result=" .. tostring(result) .. " (SUCCESS)")
             response = response .. "[b]Erfolg![/b]\n"
         else
+            outcome = { success = false }
             print("[TSDiceRoller] CoC system: result=" .. tostring(result) .. " (FAILURE)")
             response = response .. "[b]Misserfolg![/b]\n"
         end
-        return response, true
+        return response, true, { outcome }
     elseif firstChar == "?" then
         local content = input.safeSubstring(message, 2, 99)
         

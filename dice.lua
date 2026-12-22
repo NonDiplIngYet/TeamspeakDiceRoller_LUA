@@ -1,6 +1,8 @@
 -- Function to roll dice
 print("[TSDiceRoller] Dice module loading - seeding random number generator")
 math.randomseed(os.time())
+local observer = nil
+
 local function rollDice(times, sides)
     print("[TSDiceRoller] rollDice() called with times=" .. tostring(times) .. ", sides=" .. tostring(sides))
     local results = {}
@@ -9,6 +11,9 @@ local function rollDice(times, sides)
         local roll = math.random(1, sides)
         results[i] = roll
         sum = sum + roll
+        if observer then
+            observer(sides, roll)
+        end
     end
     print("[TSDiceRoller] rollDice result: sum=" .. tostring(sum) .. ", values=[" .. table.concat(results, ",") .. "]")
     return results, sum
@@ -70,6 +75,9 @@ local dice = {
     d20 = d20,
     d100 = d100,
     averageTest = averageTest,
+    setObserver = function(callback)
+        observer = callback
+    end,
 }
 
 return dice

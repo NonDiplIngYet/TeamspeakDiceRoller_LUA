@@ -78,7 +78,11 @@ local function process(message, fromName, dice)
             response = response .. "\nErfolge:[b]" .. successes .. "[/b]"
         end
     end
-    return response, true
+    local outcome = {}
+    if glitched then
+        outcome.criticalFailure = true
+    end
+    return response, true, outcome.success == nil and {outcome} or {outcome}
 end
 
 local SR5System = {
